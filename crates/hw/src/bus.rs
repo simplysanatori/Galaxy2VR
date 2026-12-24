@@ -152,10 +152,40 @@ impl Ai {
     }
 }
 
+// VR: takes the bytes the game writes to the command pipe, display list calls and all.
+/// Another reader of the graphics commands.
+pub trait GxTap: Send {
+    /// Whole commands from the start of `bytes`; returns how many bytes were used.
+    fn commands(&mut self, bytes: &[u8]) -> usize;
+    /// The display copy that ends a frame has been handed over.
+    fn end_frame(&mut self);
+}
+
+/// The commands wait here until the game may change the memory they point to.
+pub(crate) struct Tapped {
+    pub to: Box<dyn GxTap>,
+    pub waiting: Vec<u8>,
+}
+
+impl Tapped {
+    /// More than a frame's commands: handed over early rather than kept.
+    const MOST: usize = 4 << 20;
+
+    pub fn flush(&mut self) {
+        if self.waiting.is_empty() {
+            return;
+        }
+        let used = self.to.commands(&self.waiting);
+        self.waiting.drain(..used);
+    }
+}
+
 /// The graphics processor as the CPU sees it: the command pipe, the command processor's FIFO
 /// bookkeeping, and the pixel engine's interrupt and token registers.
 pub struct Graphics {
     pub stream: CommandStream,
+    // VR: the raw command bytes, for another renderer.
+    pub(crate) tap: Option<Tapped>,
     cp: Regs<0x80>,
     pe: Regs<0x100>,
     /// The FIFO the game set up (physical addresses; the end register holds the buffer's last
@@ -179,6 +209,7 @@ impl Graphics {
     fn new() -> Self {
         Graphics {
             stream: CommandStream::new(),
+            tap: None,
             cp: Regs([0; 0x80]),
             pe: Regs([0; 0x100]),
             fifo_base: 0,
@@ -433,7 +464,21 @@ impl Machine {
             return;
         }
         let mut markers = Vec::new();
+        // VR: the tap gets the same bytes, and hands them on where the game can tell they were read.
+        let presents = graphics.stream.stats.presents;
+        if let Some(tap) = &mut graphics.tap {
+            tap.waiting.extend_from_slice(bytes);
+        }
         graphics.stream.write(bytes, self.mem, &mut markers);
+        let presented = graphics.stream.stats.presents != presents;
+        if let Some(tap) = &mut graphics.tap
+            && (presented || !markers.is_empty() || tap.waiting.len() >= Tapped::MOST)
+        {
+            tap.flush();
+            if presented {
+                tap.to.end_frame();
+            }
+        }
         graphics.advance_fifo(size);
         if markers.is_empty() {
             return;

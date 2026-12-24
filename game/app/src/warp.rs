@@ -110,6 +110,15 @@ pub fn request(stage: &str, scenario: u32, not_before: u64) {
     (state.on_ship, state.since_request) = (0, 0);
 }
 
+/// VR: `--stage` while the game runs, for the next place of a test run (`vr/tour.rs`), and whether it got there.
+pub fn ask(stage: &str, scenario: u32) {
+    request(stage, scenario, 0);
+}
+
+pub fn asked() -> bool {
+    STATE.lock().unwrap().step == Step::Done
+}
+
 /// Whether the galaxy exists on the disc and has that scenario: its `StageData` folder holds a scenario archive (Yaz0
 /// compressed RARC) whose `ScenarioData.bcsv` has one row for each scenario. Asking the game for anything else crashes it.
 pub fn check_stage(disc: &std::path::Path, stage: &str, scenario: u32) -> Result<(), String> {
@@ -190,13 +199,26 @@ pub(crate) fn call(c: &mut Cpu, f: fn(&mut Cpu), r3: u32, r4: u32) -> u32 {
 #[unsafe(no_mangle)]
 pub fn hle_frame_loop(c: &mut Cpu) {
     crate::shadow_swap::frame_starts();
-    orig_fn_804b6a70(c);
+    // VR: while a cutscene is skipped, the frames run without their picture.
+    if !crate::vr::fast_forward(c) {
+        orig_fn_804b6a70(c);
+    }
     crate::shadow_swap::frame_ends();
     crate::presence::tell_renderer(c);
     crate::presence::sample(c);
     crate::full_dive::see_world_map(c);
     crate::full_dive::see_mario(c);
     crate::vr_pointer::see_mode(c);
+    crate::vr::frame(); // VR:
+    // VR: the test save (`SB4_TESTSAVE`).
+    {
+        let (warping, warped) = {
+            let state = STATE.lock().unwrap();
+            (state.request.is_some(), state.step == Step::Done)
+        };
+        crate::vr::testsave::frame(c, warping, warped);
+        crate::vr::tour::frame(c);
+    }
     if !ACTIVE.load(Ordering::Relaxed) {
         return;
     }
@@ -273,7 +295,9 @@ fn request_step(c: &mut Cpu, state: &mut State) {
             let there = if anywhere { mario_is_there(c) } else { call(c, fn_80056a20, 0, 0) != 0 };
             let on_ship = there && call(c, fn_804baf60, controller, 0) == 0;
             state.on_ship = if on_ship { state.on_ship + 1 } else { 0 };
-            if state.on_ship >= SHIP_SETTLE_FRAMES && state.frames >= not_before {
+            // VR: with the test save loaded at the title, the galaxy is asked for at once.
+            let loaded = crate::vr::testsave::loaded();
+            if (loaded || state.on_ship >= SHIP_SETTLE_FRAMES) && state.frames >= not_before {
                 // The name goes onto the stack under the frame; the game copies it.
                 let name = c.r[1] + 64;
                 c.mem.write_bytes(name, stage.as_bytes());

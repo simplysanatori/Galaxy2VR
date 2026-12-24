@@ -205,6 +205,10 @@ pub fn hle_pointer_draw(c: &mut Cpu) {
 /// `LayoutActor::draw`: the game's own, Yoshi's lock-on marks marked in VR's views all round.
 #[unsafe(no_mangle)]
 pub fn hle_layout_draw(c: &mut Cpu) {
+    // VR: a counter the panel turned off isn't drawn; wipes, cinema bars and the pause menu are ours.
+    if crate::vr::menu::hides_layout(c) || crate::vr::flights::draws_layout(c) {
+        return;
+    }
     let this = c.r[3];
     let yoshi = sb4_input::vr_view() != sb4_input::VR_THEATER && crate::warp::points(this, MARK_PLACE + 12) && c.mem.r32(this) == YOSHI_TARGET_MARK;
     if yoshi {

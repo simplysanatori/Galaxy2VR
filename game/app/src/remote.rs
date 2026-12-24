@@ -172,6 +172,14 @@ pub fn hle_core_pad_acceleration(c: &mut Cpu) {
     let Some(ride) = tilt_ride(caller).filter(|_| chan == 0 && Mem::is_ram(acceleration, 12)) else {
         return;
     };
+    // VR: the headset's controller is tilted itself.
+    if let Some(tilted) = crate::vr::tilt(ride) {
+        for (i, g) in tilted.into_iter().enumerate() {
+            c.mem.wf32(acceleration + 4 * i as u32, g);
+        }
+        c.r[3] = 1;
+        return;
+    }
     let tilt = {
         let mut tilt = TILT.lock().unwrap_or_else(|e| e.into_inner());
         if tilt.real {
@@ -276,7 +284,8 @@ pub fn hle_kpad_read_ex(c: &mut Cpu) {
         crate::menus::before_read();
     }
     let remote = match chan {
-        0 => Some(sb4_input::sample()),
+        // VR: with the headset's controllers.
+        0 => Some(crate::vr::merge(sb4_input::sample())),
         1 => sb4_input::sample_second(),
         _ => None,
     };
@@ -392,7 +401,11 @@ pub fn hle_wpad_control_motor(c: &mut Cpu) {
     }
     let on = c.r[4] == 1 && c.mem.r32(MOTOR_ENABLED) != 0;
     match c.r[3] {
-        0 => sb4_input::rumble(on),
+        0 => {
+            sb4_input::rumble(on);
+            // VR: and the headset's controllers.
+            crate::vr::rumble(on);
+        }
         1 => sb4_input::rumble_second(on),
         _ => {}
     }

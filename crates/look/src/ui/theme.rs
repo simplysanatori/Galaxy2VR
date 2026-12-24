@@ -1817,6 +1817,18 @@ impl Theme {
         true
     }
 
+    /// VR: [`Theme::paint_logo`] standing still and without its light, for the headset's panel:
+    /// on a plain plate the light shows as a cloud with an edge.
+    pub fn paint_logo_plain(&self, painter: &Painter, area: Rect) -> bool {
+        let Some(logo) = &self.logo else { return false };
+        let scale = (area.width() / logo.size.x).min(area.height() / logo.size.y);
+        for part in logo.parts.iter().filter(|part| !part.glow) {
+            let rect = Rect::from_center_size(area.center() + part.centre * scale, part.size * scale);
+            textured(painter, &part.picture, rect, FULL_UV, tint(part.tint, part.alpha, false));
+        }
+        true
+    }
+
     // -----------------------------------------------------------------------------------------
     // Pointer
     // -----------------------------------------------------------------------------------------

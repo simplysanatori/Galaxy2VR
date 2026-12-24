@@ -198,6 +198,8 @@ pub struct CommandStream {
     tmem: Vec<u8>,
 
     sink: Option<FrameSink>,
+    // VR: notified on display copy when no frame sink is attached (headless timing/scripting).
+    on_present: Option<Box<dyn FnMut(u64) + Send>>,
     frame: Frame,
     frame_number: u64,
     /// Display copies so far: the pictures shown (see [`Frame::picture`]).
@@ -345,6 +347,8 @@ impl CommandStream {
             tev_konst: [[0; 4]; 4],
             tmem: vec![0; 0x10_0000],
             sink: None,
+            // VR: no headless present hook by default.
+            on_present: None,
             frame_number: 0,
             shown: 0,
             textures: TextureCache::default(),
@@ -650,6 +654,11 @@ impl CommandStream {
     /// Attaches a renderer. Without one, draws are only counted.
     pub fn set_sink(&mut self, sink: FrameSink) {
         self.sink = Some(sink);
+    }
+
+    // VR: lightweight display-copy hook for headless runs without building a Frame.
+    pub fn set_present_hook(&mut self, hook: Box<dyn FnMut(u64) + Send>) {
+        self.on_present = Some(hook);
     }
 
     /// Shows the HD texture pack's copies, for the textures whose keys are given, or none.
@@ -1601,6 +1610,10 @@ impl CommandStream {
             });
         }
         if self.sink.is_none() {
+            // VR: advance headless frame counter and game-thread timing without building a Frame.
+            if to_display && let Some(hook) = self.on_present.as_mut() {
+                hook(self.stats.presents);
+            }
             return;
         }
         let filter = CopyFilter::from_registers(self.bp[bp::COPY_FILTER], self.bp[bp::COPY_FILTER + 1], execute);

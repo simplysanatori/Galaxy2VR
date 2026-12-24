@@ -1,0 +1,21 @@
+# The game's own code for HD textures (game/app/src/vr/hd.rs) as a library for `dff_render --hd`,
+# so that a recording takes its copies the way the game does. A development tool.
+[package]
+name = "hd-lib"
+version = "1.0.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+
+[lib]
+crate-type = ["cdylib"]
+
+[workspace]
+
+[dependencies]
+sb4-hd = { path = "../../../crates/hd" }
+sb4-hw = { path = "../../../crates/hw" }
+intel_tex_2 = "0.5"
+libc = "0.2"
+
+[profile.release]
+debug = 1

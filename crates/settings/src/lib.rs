@@ -26,6 +26,7 @@ pub use region::{DiscLanguage, Region, unknown_version};
 pub use play::{Bound, FAST_FORWARD_SPEEDS, FROM_LAUNCHER, InBackground, LAUNCHER_PIPE, Language, PlaySettings, RESTART_EXIT_CODE, TextSpeed, restart_event_name, set_system_tag};
 
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap; // VR:
 use std::fmt;
 use std::path::{Path, PathBuf};
 
@@ -80,6 +81,10 @@ pub struct Settings {
     pub audio: AudioSettings,
     pub input: InputSettings,
     pub vr: VrSettings,
+    // VR: the settings panel's rows.
+    /// The settings changed on the VR panel, by their names in GalaxyFrame (a switch is 0 or 1).
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub headset: BTreeMap<String, f64>,
     /// How the game is played: what it does in the background, its language.
     pub play: PlaySettings,
     /// Launcher-only preferences. The runtime ignores this table.
@@ -98,6 +103,7 @@ impl Default for Settings {
             audio: AudioSettings::default(),
             input: InputSettings::default(),
             vr: VrSettings::default(),
+            headset: BTreeMap::new(),
             play: PlaySettings::default(),
             launcher: LauncherSettings::default(),
             updates: UpdateSettings::default(),

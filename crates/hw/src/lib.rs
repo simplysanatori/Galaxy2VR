@@ -115,6 +115,30 @@ fn field_held(now: u64) -> bool {
     false
 }
 
+// VR: the headset's retraces in place of the display's own fields.
+/// How many there have been, and when the last one was (guest time).
+static RETRACES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+static LAST_RETRACE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// Without a retrace for this long (guest nanoseconds) the display goes back to its own fields.
+const RETRACE_GRACE: u64 = 100_000_000;
+
+/// The headset starts showing a new picture: the display's next field starts now. From the first
+/// call on the fields come from here, sixty a second, for as long as the calls keep coming.
+pub fn retrace() {
+    use std::sync::atomic::Ordering::SeqCst;
+    let now = clock::now();
+    LAST_RETRACE.store(now.max(1), SeqCst);
+    RETRACES.fetch_add(1, SeqCst);
+    machine().timers.schedule(Event::VideoField, now);
+}
+
+/// Whether the fields come from [`retrace`].
+fn retraced(now: u64) -> bool {
+    let last = LAST_RETRACE.load(std::sync::atomic::Ordering::SeqCst);
+    last != 0 && now.saturating_sub(last) < RETRACE_GRACE
+}
+
 fn set_next_field(at: u64) {
     NEXT_FIELD.store(at.max(1), std::sync::atomic::Ordering::Relaxed);
 }
@@ -457,6 +481,19 @@ pub fn install(mem: Mem, os: GuestOs, paths: Paths, on_attention: fn()) -> std::
                         m.timers.schedule(Event::VideoField, now + GATE_LOOK);
                         return;
                     }
+                    // VR: the next one is the headset's to start; should it stop, this one comes.
+                    if retraced(now) {
+                        use std::sync::atomic::Ordering::SeqCst;
+                        let seen = RETRACES.load(SeqCst);
+                        set_next_field(now + bus::FIELD_NANOS);
+                        m.video_field();
+                        m.timers.schedule(Event::VideoField, now + RETRACE_GRACE);
+                        // One that came meanwhile was just scheduled over.
+                        if RETRACES.load(SeqCst) != seen {
+                            m.timers.schedule(Event::VideoField, clock::now());
+                        }
+                        return;
+                    }
                     // Keep a steady cadence, but do not try to catch up after a long stall.
                     let next = due + bus::FIELD_NANOS;
                     let next = if next > now { next } else { now + bus::FIELD_NANOS };
@@ -527,6 +564,26 @@ pub fn hand_over_saves() {
 /// parsed and counted but nothing is built for display.
 pub fn set_frame_sink(sink: gx::FrameSink) {
     machine().bus.graphics.lock().unwrap().stream.set_sink(sink);
+}
+
+// VR: a second reader of the graphics commands (see `bus::GxTap`).
+pub use bus::GxTap;
+
+/// Gives `tap` every byte the game writes to the graphics command pipe from now on.
+pub fn set_gx_tap(tap: Box<dyn GxTap>) {
+    machine().bus.graphics.lock().unwrap().tap = Some(bus::Tapped { to: tap, waiting: Vec::new() });
+}
+
+/// Hands the tap what the game has written so far.
+pub fn flush_gx_tap() {
+    if let Some(tap) = &mut machine().bus.graphics.lock().unwrap().tap {
+        tap.flush();
+    }
+}
+
+// VR: lightweight display-copy hook for headless timing and scripted frame counts.
+pub fn set_present_hook(hook: Box<dyn FnMut(u64) + Send>) {
+    machine().bus.graphics.lock().unwrap().stream.set_present_hook(hook);
 }
 
 /// Shows the HD texture pack's copies of the textures whose keys are given (see

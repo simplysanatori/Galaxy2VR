@@ -2,7 +2,7 @@
 
 Thanks for helping. This page is what a pull request needs; how the port works is in
 [PLAN.md](PLAN.md) (read it by its headings, it is long), and how to build in the
-[README](README.md#building).
+[README](README.upstream.md#building).
 
 ## The rules
 

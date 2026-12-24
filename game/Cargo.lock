@@ -2443,6 +2443,7 @@ dependencies = [
 name = "sb4-game"
 version = "1.1.4"
 dependencies = [
+ "egui",
  "libc",
  "sb4-audio",
  "sb4-code",
@@ -2453,6 +2454,7 @@ dependencies = [
  "sb4-input",
  "sb4-interp",
  "sb4-look",
+ "sb4-perf",
  "sb4-presence",
  "sb4-render",
  "sb4-runtime",
@@ -2464,6 +2466,7 @@ dependencies = [
 name = "sb4-game-android"
 version = "1.1.4"
 dependencies = [
+ "egui",
  "libc",
  "sb4-audio",
  "sb4-code",
@@ -2474,6 +2477,7 @@ dependencies = [
  "sb4-input",
  "sb4-interp",
  "sb4-look",
+ "sb4-perf",
  "sb4-presence",
  "sb4-render",
  "sb4-runtime",

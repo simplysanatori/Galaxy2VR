@@ -19,6 +19,10 @@ mod second_player;
 mod shadow_swap;
 mod text;
 mod vr_pointer;
+// VR: headless game-thread frame timing.
+mod timing;
+// VR: the game in a headset.
+mod vr;
 mod warp;
 mod widescreen;
 
@@ -52,6 +56,8 @@ struct Options {
     verbosity: u32,
     /// Run without a window: draws are parsed but not rendered.
     headless: bool,
+    // VR: `--vr`, in a headset through `libgalaxyvr.so` (and without a window: sets `headless`).
+    vr: bool,
     /// `--replay`: instead of running the game, draw the frames recorded in this folder (or file).
     replay: Option<PathBuf>,
     /// `--mute`: play no sound. Runs without a window or with scripted presses or pointing are silent too,
@@ -176,6 +182,7 @@ fn parse_options() -> Result<Options, String> {
         timeout: None,
         verbosity: 1,
         headless: false,
+        vr: false,
         replay: None,
         mute: false,
         sound: false,
@@ -270,6 +277,8 @@ fn parse_options() -> Result<Options, String> {
                 options.leave2 = Some(frame.ok_or_else(|| format!("--leave2 takes f<frame>, not {text}"))?);
             }
             "--headless" => options.headless = true,
+            // VR: the headset takes the place of the window.
+            "--vr" => (options.vr, options.headless) = (true, true),
             "--replay" => options.replay = Some(PathBuf::from(value()?)),
             "--mute" => options.mute = true,
             "--sound" => options.sound = true,
@@ -339,15 +348,10 @@ fn parse_options() -> Result<Options, String> {
         return Err("--dump-blend, --dump-between and --dump-to go with --dump-frames".into());
     }
     // Without a window no frame is shown, so these would silently do nothing.
+    // VR: headless advances `shown` via present hook, so frame-based scripting and warp work.
     if options.headless {
-        if options.trace_gx.is_some() || options.trace_panes.is_some() || options.render.dump.is_some() || options.trace_mario.is_some() || !options.places.is_empty() || !options.peeks.is_empty() {
-            return Err("--trace-gx, --trace-panes, --trace-mario, --place, --peek and --dump-frames need the window: leave out --headless".into());
-        }
-        if options.presses.iter().any(|(when, _)| matches!(when, When::Frame(_))) {
-            return Err("presses at a frame (<button>@f<frame>) need the window: leave out --headless".into());
-        }
-        if !options.points.is_empty() || !options.sticks.is_empty() || !options.holds.is_empty() || options.second_player() {
-            return Err("--point, --stick, --hold, --point2 and --hold2 need the window: leave out --headless".into());
+        if options.trace_gx.is_some() || options.trace_panes.is_some() || options.render.dump.is_some() {
+            return Err("--trace-gx, --trace-panes and --dump-frames need the window: leave out --headless".into());
         }
         if options.replay.is_some() {
             return Err("--replay draws in the window: leave out --headless".into());
@@ -452,7 +456,7 @@ fn replay(from: &Path) {
         eprintln!("[replay] {picture:06} {}", file.display());
     }
     std::thread::sleep(Duration::from_secs(2));
-    sb4_render::exit(0);
+    vr::exit(0); // VR: through the headset's loop
 }
 
 /// `<x>,<y>,<z>@f<frame>`: Mario is put at that place in the level when that frame is shown.
@@ -489,6 +493,10 @@ fn parse_point(text: &str) -> Result<(u64, [f32; 2]), String> {
     let bad = || format!("--point takes <x>,<y>@f<frame> with x and y from -1 to 1 (x right, y down), not {text}");
     let (at, frame) = text.split_once('@').ok_or_else(bad)?;
     let frame = frame.strip_prefix(['f', 'F']).and_then(|f| f.parse().ok()).ok_or_else(bad)?;
+    // VR: `off` lets go of a scripted pointer, so the headset's points again.
+    if at == "off" {
+        return Ok((frame, [f32::INFINITY; 2]));
+    }
     let (x, y) = at.split_once(',').ok_or_else(bad)?;
     let coord = |v: &str| v.trim().parse::<f32>().ok().filter(|v| (-1.0..=1.0).contains(v)).ok_or_else(bad);
     Ok((frame, [coord(x)?, coord(y)?]))
@@ -497,7 +505,7 @@ fn parse_point(text: &str) -> Result<(u64, [f32; 2]), String> {
 /// `<x>,<y>@f<frame>`: from that frame on, the Nunchuk stick is held at (x, y), each from -1
 /// to 1 (x right, y up); `0,0` lets go.
 fn parse_stick(text: &str) -> Result<(u64, [f32; 2]), String> {
-    parse_point(text).map_err(|_| format!("--stick takes <x>,<y>@f<frame> with x and y from -1 to 1 (x right, y up), not {text}"))
+    parse_point(text).and_then(|(frame, at)| if at[0].is_finite() { Ok((frame, at)) } else { Err(String::new()) }).map_err(|_| format!("--stick takes <x>,<y>@f<frame> with x and y from -1 to 1 (x right, y up), not {text}"))
 }
 
 /// Moves the scripted remote's pointer or stick (`what`, by `apply`) to where `script` says
@@ -611,7 +619,12 @@ fn script_presses(presses: &[(When, u32)], shown: Arc<AtomicU64>) {
 
 fn on_attention() {
     eprintln!("stopping after the requested time");
-    sb4_render::exit(2);
+    // VR: flush headless game-thread frame log before exit.
+    timing::flush_headless();
+    if !vr::playing() {
+        vr::report();
+    }
+    vr::exit(2);
 }
 
 /// The folder holding the game's `sys` and `files` within `dir`: `dir` itself, its `DATA` (a
@@ -1242,7 +1255,7 @@ impl sb4_render::MenuHost for MenuHost {
 /// volume; the file gets them as well, like the game's sound without the master volume.
 fn start_sound(options: &Options, audio: &sb4_settings::AudioSettings) -> Result<Arc<Sound>, String> {
     let scripted = options.scripted() && !options.sound;
-    let silent = options.mute || options.headless || scripted || options.hdr_calibration;
+    let silent = options.mute || (options.headless && !options.vr) || scripted || options.hdr_calibration;
     hooks::VOLUMES.start(audio.music_volume, audio.effects_volume);
     let wanted = sb4_audio::output::Settings {
         volume: audio.master_volume,
@@ -1452,6 +1465,8 @@ struct Start {
     guest: bool,
     /// A window and a renderer take the game's frames.
     window: bool,
+    // VR: `--frame-log` path when running headless.
+    headless_frame_log: Option<PathBuf>,
     /// Run at speed until something is drawn (not in dumped frames, which come the same each time).
     fast_start: bool,
     hd_pack_dir: Option<PathBuf>,
@@ -1510,6 +1525,9 @@ impl Start {
             if let Some(frames) = self.trace_gx.clone() {
                 sb4_hw::trace_frames(frames);
             }
+        } else {
+            // VR: keep `shown` and game-thread timing working in `--headless`.
+            timing::start_headless(self.headless_frame_log.clone(), self.shown.clone());
         }
         // The game reads its layout width while it starts, so this comes before it runs.
         widescreen::configure(&self.mem, aspect, self.hud_at_edges);
@@ -1527,7 +1545,7 @@ impl Start {
                 sb4_hw::diag::milestone("game code starts");
                 sb4_hw::run_main_thread(entry);
                 eprintln!("the guest entry point returned");
-                sb4_render::exit(0);
+                vr::exit(0); // VR: through the headset's loop
             })
             .expect("spawn guest thread");
         *self.guest_thread.lock().unwrap_or_else(|e| e.into_inner()) = Some(guest);
@@ -1543,14 +1561,15 @@ fn main() -> ExitCode {
     // from the start; it does nothing until the game calls it. A value the player set is kept,
     // and `DISABLE_LAYER_MESA_ANTI_LAG=1` still keeps the layer out.
     #[cfg(target_os = "linux")]
-    if std::env::var_os("ENABLE_LAYER_MESA_ANTI_LAG").is_none() {
+    // VR: not with `--vr`, whose renderer never calls it.
+    if std::env::var_os("ENABLE_LAYER_MESA_ANTI_LAG").is_none() && !std::env::args_os().any(|arg| arg == "--vr") {
         // SAFETY: the first thing the program does, before any thread is started.
         unsafe { std::env::set_var("ENABLE_LAYER_MESA_ANTI_LAG", "1") };
     }
     let options = match parse_options() {
         Ok(o) => o,
         Err(e) => {
-            eprintln!("error: {e}\nusage: sb4-game [--settings <file>] [--press <button>@<s>|<button>@f<frame> (button: A B 1 2 + - UP DOWN LEFT RIGHT Z C SPIN)]... [--point <x>,<y>@f<frame>]... [--stick <x>,<y>@f<frame>]... [--hold <button>:<frames>@f<frame>]... [--point2 <x>,<y>@f<frame>]... [--hold2 <button>:<frames>@f<frame>]... [--leave2 f<frame>] [--stage <galaxy>[:<scenario>][@f<main loop frame>]] [--place <x>,<y>,<z>@f<frame>]... [--peek f<frame>]... [--trace-mario <frame>[-<last>]] [--disc <folder with sys and files>] [--nand <dir>] [--mod <folder>]... [--no-mods] [--timeout <s>] [--headless] [--mute] [--sound] [--dump-audio <file.wav>] [--scale <0.25-8>] [--vsync] [--dump-frames <dir> [--dump-every <n>] [--dump-from <frame>] [--dump-to <frame>] [--dump-blend <0-1>] [--dump-between <n>]] [--replay <folder|file.dff>] [--vk-validation] [--background] [--frame-log <file.csv>] [--trace-gx <frame>[-<last>]] [--trace-panes <frame>[-<last>]] [--aspect <w:h>] [--window <w>x<h>] [--overlay <off|fps|dev>] [--from-launcher <launcher's process id>] [-v|-vv|-q]");
+            eprintln!("error: {e}\nusage: sb4-game [--settings <file>] [--press <button>@<s>|<button>@f<frame> (button: A B 1 2 + - UP DOWN LEFT RIGHT Z C SPIN)]... [--point <x>,<y>@f<frame>]... [--stick <x>,<y>@f<frame>]... [--hold <button>:<frames>@f<frame>]... [--point2 <x>,<y>@f<frame>]... [--hold2 <button>:<frames>@f<frame>]... [--leave2 f<frame>] [--stage <galaxy>[:<scenario>][@f<main loop frame>]] [--place <x>,<y>,<z>@f<frame>]... [--peek f<frame>]... [--trace-mario <frame>[-<last>]] [--disc <folder with sys and files>] [--nand <dir>] [--mod <folder>]... [--no-mods] [--timeout <s>] [--headless] [--vr] [--mute] [--sound] [--dump-audio <file.wav>] [--scale <0.25-8>] [--vsync] [--dump-frames <dir> [--dump-every <n>] [--dump-from <frame>] [--dump-to <frame>] [--dump-blend <0-1>] [--dump-between <n>]] [--replay <folder|file.dff>] [--vk-validation] [--background] [--frame-log <file.csv>] [--trace-gx <frame>[-<last>]] [--trace-panes <frame>[-<last>]] [--aspect <w:h>] [--window <w>x<h>] [--overlay <off|fps|dev>] [--from-launcher <launcher's process id>] [-v|-vv|-q]");
             return ExitCode::FAILURE;
         }
     };
@@ -1602,7 +1621,7 @@ fn main() -> ExitCode {
         sb4_input::scripted_only();
         script_holds(&options.holds, shown.clone(), "hold", hold_first);
         script_holds(&options.holds2, shown.clone(), "hold by the second player", hold_second);
-        script_positions(&options.points2, shown.clone(), "second pointer", |at| sb4_input::point_second(Some(at)));
+        script_positions(&options.points2, shown.clone(), "second pointer", |at| sb4_input::point_second(at[0].is_finite().then_some(at))); // VR: `off`
         if let Some(frame) = options.leave2 {
             // After the last thing the second player is told to do, or it would come back.
             let shown = shown.clone();
@@ -1615,7 +1634,7 @@ fn main() -> ExitCode {
             });
         }
         script_presses(&options.presses, shown.clone());
-        script_positions(&options.points, shown.clone(), "pointer", |at| sb4_input::point(Some(at)));
+        script_positions(&options.points, shown.clone(), "pointer", |at| sb4_input::point(at[0].is_finite().then_some(at))); // VR: `off`
         script_positions(&options.sticks, shown.clone(), "stick", sb4_input::stick);
     }
     if let Some((stage, scenario, frame)) = &options.stage {
@@ -1743,7 +1762,8 @@ fn main() -> ExitCode {
         );
     }
     // Where a crash ends the game: on the window's thread, as every other end.
-    let _ = sb4_hw::EXIT.set(sb4_render::exit);
+    // VR: through the headset's loop where there is one, else as before.
+    let _ = sb4_hw::EXIT.set(vr::exit);
     // The save as it was is kept before the game replaces it, in the launcher's folder of
     // backups: `saves` beside the settings file.
     let paths = Paths {
@@ -1784,13 +1804,16 @@ fn main() -> ExitCode {
             // If no guest thread reaches a poll point, give up anyway.
             std::thread::sleep(Duration::from_secs(3));
             eprintln!("no guest thread responded to the stop request; {}", sb4_render::drawing_now());
-            sb4_render::exit(3);
+            // VR: flush headless game-thread frame log before forced timeout exit.
+            timing::flush_headless();
+            vr::exit(3);
         });
     }
     // (Development aid: commands to the running game, `ctl.rs`. They go by its window's frames,
     // so there are none without one.)
     if let Some(path) = std::env::var_os("SB4_CTL") {
-        if options.headless {
+        // VR: a run in the headset counts its frames without a window.
+        if options.headless && !options.vr {
             eprintln!("ctl: SB4_CTL needs the window: no commands are read with --headless");
         } else {
             ctl::start(PathBuf::from(path), shown.clone(), disc.clone());
@@ -1893,6 +1916,8 @@ fn main() -> ExitCode {
         files: disc.join("files"),
         guest: options.replay.is_none(),
         window: !options.headless,
+        // VR: pass `--frame-log` to headless timing when there is no renderer.
+        headless_frame_log: options.headless.then(|| options.render.frame_log.clone()).flatten(),
         fast_start: !options.frames_matter() && std::env::var_os("SB4_FAST").is_none() && !options.hdr_calibration,
         hd_pack_dir: hd_pack.as_ref().map(|(dir, _)| dir.clone()),
         hd_keys: hd_pack.as_ref().map(|(_, keys)| keys.clone()),
@@ -1995,6 +2020,24 @@ fn main() -> ExitCode {
     };
     sb4_hw::diag::milestone("window and renderer ready");
 
+    // VR: the headset's loop has this thread, and starts the game.
+    if options.vr || std::env::var_os("SB4_VR_RECORD").is_some_and(|v| v == "1") {
+        if let Err(e) = vr::attach(mem) {
+            return fail(e);
+        }
+        let player = settings.graphics.texture_pack.then(|| settings.graphics.texture_pack_folder.clone()).flatten();
+        vr::hd::attach(move || vr::hd::Packs { built: find_hd_pack(), player: player.map(|folder| sb4_hd::community::Pack::scan_for(&folder, Some(region.game_id()))) });
+    }
+    if options.vr {
+        let start = start.clone();
+        let home = settings_file.with_file_name("vr");
+        vr::menu::start(&settings_file, disc.join("files"), hd_pack.as_ref().map(|(dir, _)| dir.clone()));
+        return match vr::run(&home, &disc, move || start.run(widescreen::NATIVE_ASPECT)) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(e) => fail(e),
+        };
+    }
+
     // (A headless run has no window to take the shape from.)
     if display.is_none() {
         start.run(fixed_aspect.unwrap_or(widescreen::NATIVE_ASPECT));
@@ -2014,6 +2057,8 @@ fn main() -> ExitCode {
     let guest = start.guest_thread.lock().unwrap_or_else(|e| e.into_inner()).take();
     match guest.map(|guest| guest.join()) {
         Some(Ok(())) | None => {
+            // VR: flush headless game-thread frame log on normal guest return.
+            timing::flush_headless();
             eprintln!("the guest entry point returned");
             ExitCode::SUCCESS
         }
@@ -2024,6 +2069,15 @@ fn main() -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // VR: `--point off` lets go of the scripted pointer; the stick has no such word.
+    #[test]
+    fn a_scripted_pointer_can_be_let_go() {
+        let (frame, at) = super::parse_point("off@f1950").unwrap();
+        assert!(frame == 1950 && !at[0].is_finite());
+        assert_eq!(super::parse_point("0.5,-0.5@f3").unwrap(), (3, [0.5, -0.5]));
+        assert!(super::parse_stick("off@f3").is_err());
+    }
 
     fn late() -> Arc<Late> {
         Arc::new(Late {

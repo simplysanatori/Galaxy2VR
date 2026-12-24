@@ -76,7 +76,7 @@ sb4 android
 `android` the zip has the HD texture pack too, if you built it.
 
 It is made from the version of the game that FaceShip plays on the computer. For another that is in
-FaceShip's folder too (see [Changing version](../README.md#the-games-versions)), name its folder:
+FaceShip's folder too (see [Changing version](../README.upstream.md#the-games-versions)), name its folder:
 `android extracted-SB4P01`. If FaceShip is not found, go to its folder first (`cd <folder>`).
 
 It says what is missing, has rustup add Rust's libraries for Android where they are not there,

@@ -73,7 +73,9 @@ pub fn host_triple() -> String {
 
 /// Zig's name for what is built: the processor, Linux, and the glibc to link against.
 fn zig_target() -> String {
-    format!("{}-linux-gnu.{GLIBC}", std::env::consts::ARCH)
+    // VR: the Frame's setup links for a newer one, which the game's own threads need (`vr/cores.rs`).
+    let glibc = std::env::var("SB4_GLIBC").unwrap_or_else(|_| GLIBC.into());
+    format!("{}-linux-gnu.{glibc}", std::env::consts::ARCH)
 }
 
 /// The tools cargo is pointed at, each a script by this name.

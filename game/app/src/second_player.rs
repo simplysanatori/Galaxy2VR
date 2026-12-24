@@ -219,7 +219,7 @@ mod lights {
     #[unsafe(no_mangle)]
     pub fn hle_character_light(c: &mut Cpu) {
         let (follows, id) = (c.mem.r8(c.r[3] + FOLLOWS) != 0, c.r[4]);
-        orig_fn_8025b190(c);
+        crate::vr::light_info(c, orig_fn_8025b190); // VR: in the diorama it goes with the headset
         if follows {
             mark(c, id);
         }

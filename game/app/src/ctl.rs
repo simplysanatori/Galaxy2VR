@@ -168,7 +168,7 @@ fn run(line: &str, shown: &Arc<AtomicU64>) {
         }
         Ok(Command::Exit) => {
             eprintln!("ctl: exit at frame {now}");
-            sb4_render::exit(0);
+            crate::vr::exit(0); // VR: through the headset's loop; without one as before
         }
     }
 }

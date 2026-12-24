@@ -17,6 +17,10 @@ sb4-look = { path = "../../crates/look" }
 sb4-settings = { path = "../../crates/settings" }
 sb4-audio = { path = "../../crates/audio" }
 sb4-presence = { path = "../../crates/presence" }
+# VR: headless game-thread frame timing log.
+sb4-perf = { path = "../../crates/perf" }
+# VR: the settings panel's triangles.
+egui = { version = "0.29", default-features = false, features = ["bytemuck", "default_fonts"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

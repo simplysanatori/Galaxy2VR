@@ -408,7 +408,9 @@ pub fn hle_cull_aspect(c: &mut Cpu) {
 #[unsafe(no_mangle)]
 pub fn hle_cull_frustum(c: &mut Cpu) {
     let planes = c.r[4];
+    let far = c.f[1].0 as f32; // VR:
     orig_fn_80231210(c);
+    crate::vr::cull(c, planes, far); // VR: by the headset's view in the diorama
     // (Path tracing can be on in the settings of a card that traces nothing.)
     let traced = if sb4_render::traces_light() { CULL_MARGIN.load(Ordering::Relaxed) } else { 0 };
     let margin = traced.max(immersive_margin());

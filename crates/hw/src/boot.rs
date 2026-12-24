@@ -27,7 +27,10 @@ const IOS_RESERVED: (u32, u32) = (0x9360_0000, 0x9362_0000);
 /// Guest memory the PC port keeps for data of its own that the game reads (the message text
 /// for the controller in use): the top of MEM2, IOS's own memory on a console, which the game is
 /// never told of and never touches, and which nothing uses here, where IOS is the host's.
-pub const PORT_MEMORY: (u32, u32) = (0x93FC_0000, 0x9400_0000);
+// VR: the last 64 bytes are the headset's (`VR_MEMORY`).
+pub const PORT_MEMORY: (u32, u32) = (0x93FC_0000, VR_MEMORY.0);
+/// VR: the diorama's axes for Mario's code (`game/app/src/vr/walk.rs`).
+pub const VR_MEMORY: (u32, u32) = (0x93FF_FFC0, 0x9400_0000);
 
 /// Reads the system-software (IOS) number the title requires from its TMD.
 pub fn ios_version_from_tmd(tmd: &[u8]) -> Option<u32> {
