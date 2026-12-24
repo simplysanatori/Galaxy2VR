@@ -1,6 +1,7 @@
 #!/bin/bash
 # Installs the folder this script is in (made by build.sh) on the Frame: the program into
-# ~/Games/<folder>/app and one Steam library entry. Steam must be running. The game files are not
+# ~/Games/<folder>/app and one Steam library entry. Steam must be running. On a PC: an entry in the
+# app menu, and Steam isn't asked. The game files are not
 # part of it: they go to ~/.local/share/<folder>/game separately (to-frame.sh game).
 set -e
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -8,16 +9,16 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 . "$HERE/gate.sh"
 CEF() { python3 -I "$HERE/steam-cef.py" "$@"; }
 
-[ "$(uname -m)" = aarch64 ] || [ -n "$G2F_ANY_ARCH" ] || { echo "install: this is for the Steam Frame (aarch64)" >&2; exit 1; }
 gate install
 ! our_game > /dev/null || { echo "install: the game is running; quit it first" >&2; exit 1; }
 for f in sb4-game libgalaxyvr.so libgq_glsl.so libopenxr_loader.so.1 launch.sh; do
   [ -f "$HERE/$f" ] || { echo "install: $f is not in $HERE (run it from a folder build.sh made)" >&2; exit 1; }
 done
+EXE=$APP_DIR/launch.sh
+if [ -n "$FRAME" ]; then
 CEF ping || { echo "install: Steam is not reachable; start Steam and run this again" >&2; exit 1; }
 
 # The entry is looked up first, so nothing is copied when the name is another app's.
-EXE=$APP_DIR/launch.sh
 OLD=$(cat "$APP_DIR/appid" 2> /dev/null || true)
 IDS=$(CEF ours "$EXE" "${OLD:-0}" "$APP_NAME")
 ID=$(printf '%s\n' "$IDS" | head -n 1)
@@ -25,13 +26,14 @@ if [ -z "$ID" ]; then
   TAKEN=$(CEF named "$APP_NAME")
   [ -z "$TAKEN" ] || { echo "install: Steam already has a \"$APP_NAME\" entry that runs something else; nothing done" >&2; exit 1; }
 fi
+fi
 
 mkdir -p "$APP_DIR" "$DATA_DIR/vr"
 # What setup.sh built the game from (launch.sh compares the two). The game's comes last: an install
 # that stops half-way doesn't start. My own builds have neither.
 rm -f "$APP_DIR/game.fingerprint" "$APP_DIR/kit.fingerprint"
 # Each file is put in place in one step.
-for f in kit.fingerprint sb4-game libgalaxyvr.so libgq_glsl.so libopenxr_loader.so.1 launch.sh app-name.sh gate.sh uninstall.sh \
+for f in kit.fingerprint sb4-game libgalaxyvr.so libgq_glsl.so libopenxr_loader.so.1 libSDL3.so.0 launch.sh app-name.sh gate.sh uninstall.sh \
          steam-cef.py hs-run.sh vrtiming.py BUILD-INFO LICENSE THIRD_PARTY_NOTICES.md game.fingerprint; do
   [ -f "$HERE/$f" ] || continue
   cp "$HERE/$f" "$APP_DIR/$f.new"
@@ -43,6 +45,16 @@ chmod +x "$APP_DIR/sb4-game" "$APP_DIR/launch.sh" "$APP_DIR/uninstall.sh"
 if [ -f "$HERE/spirv.bin" ] && [ ! -e "$DATA_DIR/vr/spirv.bin" ]; then
   cp "$HERE/spirv.bin" "$DATA_DIR/vr/spirv.bin"
   echo "placed the shader cache seed"
+fi
+
+if [ -z "$FRAME" ]; then
+  mkdir -p "$APP_DIR/art" "${MENU_ENTRY%/*}"
+  cp "$HERE/art/icon.png" "$APP_DIR/art/"
+  printf '[Desktop Entry]\nType=Application\nName=%s\nExec="%s"\nIcon=%s\nCategories=Game;\nTerminal=false\n' \
+    "$APP_NAME" "$EXE" "$APP_DIR/art/icon.png" > "$MENU_ENTRY"
+  echo "added \"$APP_NAME\" to the app menu"
+  echo "installed in $APP_DIR; game files go in $DATA_DIR/game"
+  exit 0
 fi
 
 if [ -n "$ID" ]; then

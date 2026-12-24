@@ -8,10 +8,18 @@ mkdir -p "$DATA_DIR/vr" "$DATA_DIR/nand"
 exec > "$DATA_DIR/launch.log" 2>&1
 echo "$(date '+%F %T') $APP_NAME, $(head -n 1 "$HERE/BUILD-INFO" 2> /dev/null), appid ${SteamAppId:-unset}"
 
-# What stops the game before it has a picture: in the log, and on the screen for two minutes.
+# On the screen for two minutes, with what the system has for it.
+tell() {
+  if command -v zenity > /dev/null; then
+    timeout 120 env -u LD_PRELOAD -u LD_LIBRARY_PATH zenity --error --width=900 --title="$APP_NAME" --text="<span size=\"x-large\">$1</span>" || true
+  elif command -v kdialog > /dev/null; then timeout 120 kdialog --title "$APP_NAME" --error "$1" || true
+  elif command -v notify-send > /dev/null; then notify-send "$APP_NAME" "$1" || true
+  fi
+}
+# What stops the game before it has a picture: in the log, and on the screen.
 stop() { # <exit code> <words>
   echo "not starting: $2"
-  timeout 120 env -u LD_PRELOAD -u LD_LIBRARY_PATH zenity --error --width=900 --title="$APP_NAME" --text="<span size=\"x-large\">$2</span>" || true
+  tell "$2"
   exit "$1"
 }
 
@@ -31,6 +39,7 @@ fi
 # SteamVR's per-app settings, every launch: SteamVR has dropped them before, and without them the
 # display ran at 72 Hz with throttling and motion smoothing (GalaxyFrame).
 # The panel's Refresh rate, in the [headset] part of settings.toml.
+if [ -n "$FRAME" ]; then
 HZ=${GQ_REFRESH_HZ:-$(awk -F= '/^\[/ { on = $0 ~ /^\[headset\]/ } on && $1 ~ /^[ \t]*refresh_rate[ \t]*$/ { print int($2) }' "$DATA_DIR/settings.toml" 2> /dev/null)}
 case "$HZ" in 90 | 120) ;; *) HZ=120 ;; esac
 echo "refresh rate asked of SteamVR: $HZ Hz"
@@ -39,6 +48,7 @@ if [ -n "$SteamAppId" ] && [ -x "$VRCMD" ]; then
   for kv in preferredRefreshRate=$HZ framesToThrottle=0 additionalFramesToPredict=0 motionSmoothingOverride=2; do
     "$VRCMD" --set-settings-int "steam.app.$SteamAppId.${kv%=*}" "${kv#*=}" > /dev/null 2>&1 || echo "could not set SteamVR's ${kv%=*}"
   done
+fi
 fi
 
 GAME=${G2F_GAME:-$DATA_DIR/game}
@@ -70,6 +80,13 @@ while kill -0 "$GAME_PID" 2> /dev/null; do  # a signal interrupts wait before th
 done
 trap - TERM INT HUP
 echo "$(date '+%F %T') game ended, status $rc"
+if [ -z "$FRAME" ] && [ $rc != 0 ] && ! grep -q '^XR session state' "$DATA_DIR/launch.log"; then
+  if grep -qE 'xr(CreateInstance|GetSystem|EnumerateInstanceExtensionProperties)[(].*failed' "$DATA_DIR/launch.log"; then
+    tell "No headset was found. Start SteamVR or your headset's app, then start the game again."
+  else
+    tell "The game stopped before it reached the headset. What happened is in $DATA_DIR/launch.log"
+  fi
+fi
 
 [ -n "$VRT_PID" ] && kill "$VRT_PID" 2> /dev/null
 PERF=${GQ_PERFCRITERIA:-$HOME/.local/share/Steam/logs/perfcriteria.txt}

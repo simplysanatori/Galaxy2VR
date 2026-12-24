@@ -531,6 +531,7 @@ void requestRefreshRate(App& a) {
             }
         }
     }
+#if defined(__aarch64__)
     float want = vr::refreshRate();
     a.requestedHz = want;
     XrResult r = a.xrRequestDisplayRefreshRateFB(a.session, want);
@@ -538,6 +539,10 @@ void requestRefreshRate(App& a) {
     if (XR_FAILED(r)) {
         a.xrRequestDisplayRefreshRateFB(a.session, 72.0f);
     }
+#else
+    // A PC's headset keeps the rate its own software is set to.
+    port_log("display refresh rates:%s Hz; left as they are", list.c_str());
+#endif
     // The rate now (a change arrives as an event).
     if (a.xrGetDisplayRefreshRateFB && XR_SUCCEEDED(a.xrGetDisplayRefreshRateFB(a.session, &a.displayHz))) {
         port_log("display refresh rate now %.0f Hz", a.displayHz);

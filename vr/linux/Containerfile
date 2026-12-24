@@ -1,0 +1,10 @@
+# Builds what the PC download for Linux has ready-made (steam-frame/make-kit.sh --arch x86_64), on
+# Ubuntu 24.04: its C library is old enough for SteamOS and the current distributions.
+FROM docker.io/library/ubuntu:24.04
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+      g++ cmake ninja-build python3 git ca-certificates pkg-config \
+      glslang-dev libvulkan-dev libegl-dev libgles-dev \
+      libx11-dev libxxf86vm-dev libxrandr-dev libx11-xcb-dev libxcb-glx0-dev libxcb-keysyms1-dev libxcb-randr0-dev libgl-dev \
+      libasound2-dev libpulse-dev libpipewire-0.3-dev \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /work

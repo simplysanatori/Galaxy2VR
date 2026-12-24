@@ -19,6 +19,22 @@ Every control and setting. How to install is in the [README](../README.md).
 | Right controller aim | Pointer | Collect Star Bits, point at menus |
 | Right controller tilt | Remote tilt | Steer the Star Ball and Fluzzard |
 
+### PC controllers
+
+Same as above, except for these:
+
+| In the game | Touch | Index | Vive wands | Windows Mixed Reality |
+|---|---|---|---|---|
+| Move | Left stick | Left stick | Left trackpad | Left stick |
+| Turn the diorama | Right stick | Right stick | Right trackpad | Right stick |
+| Jump, talk, confirm | **A** | Right **A** | Press the right trackpad | Press the right trackpad |
+| Shoot Star Bits, cancel | Right trigger | Right trigger | Right trigger | Right trigger |
+| Spin | **B**, **Y** or flick | Right **B** or flick | Right grip or flick | Right grip or flick |
+| Crouch, ground pound | Left trigger | Left trigger | Left trigger | Left trigger |
+| Put the game camera behind Mario | Left grip | Squeeze the left grip | Left grip | Left grip |
+| Plus | **Menu** | Left **B** | Right menu button | Either menu button |
+| Minus | **X** | Left **A** | Left menu button | Press the left trackpad |
+
 ## Settings
 
 Press **Menu** in the game and aim at the panel to the right of the pause menu. A dimmed row does nothing right now, and its tooltip says why. **Defaults** resets the tab that is open.
@@ -97,10 +113,14 @@ Press **Menu** in the game and aim at the panel to the right of the pause menu. 
 | HD textures | Off / On | Off | Uses the textures of the HD pack, or of your own texture pack. Only shown with a pack. |
 | In-between frames | Off / On | On | Moves Mario on every refresh between two frames of the game. |
 | Black frame insertion | Off / On | Off | Shows black between frames to reduce double images, and may flicker. |
-| Refresh rate | 90 Hz / 120 Hz | 120 Hz | The headset's refresh rate, used from the next start. |
+| Refresh rate | 90 Hz / 120 Hz | 120 Hz | The headset's refresh rate, used from the next start. Only on the Frame: a PC headset has it in its own software. |
 | Language | English / Français / Español | English | The language of the game's text, used from the next start. |
 
 ## Files
 
+Steam Frame and Linux:
+
 - `~/Games/Galaxy2VR/app`: the program
 - `~/.local/share/Galaxy2VR`: game files, saves (`nand`), settings (`settings.toml`) and logs
+
+Windows: everything is in `%LOCALAPPDATA%\Galaxy2VR`, the program in its `app` folder.

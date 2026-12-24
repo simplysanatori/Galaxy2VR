@@ -246,5 +246,23 @@ check "no second entry" test "$(apps)" = "$MINE"
 check "uninstall without details" "$APP_DIR/uninstall.sh"
 check "only ours removed" test "$(apps)" = "$APPS_BEFORE"
 
+# A PC: an app menu entry, and nothing asked of Steam. Here the game is a script that finds no headset.
+if [ "$(uname -m)" = x86_64 ]; then
+  pc() { env -u G2F_ANY_ARCH G2F_CEF=127.0.0.1:1 "$@"; }
+  ENTRY=$HOME/.local/share/applications/galaxy2vr.desktop
+  printf '#!/bin/sh\nprintf "%%s\\n" "$@" > "%s/told"\n' "$T" > "$T/bin/zenity"; chmod +x "$T/bin/zenity"
+  printf '#!/bin/sh\necho "FATAL: xrGetSystem(a.instance, &si, &a.system) failed: -35"\nexit 134\n' > "$PKG/sb4-game"
+  touch "$T/appid-running"
+  check "PC: installs without Steam, other games running" pc "$PKG/install.sh"
+  rm -f "$T/appid-running"
+  check "PC: the app menu entry" grep -qxF "Exec=\"$APP_DIR/launch.sh\"" "$ENTRY"
+  check "PC: Steam's list is as it was" test "$(apps)" = "$APPS_BEFORE"
+  mkdir -p "$DATA_DIR/game/sys"; : > "$DATA_DIR/game/sys/main.dol"
+  check "PC: the game's exit comes back" bash -c "! env -u G2F_ANY_ARCH '$APP_DIR/launch.sh'"
+  check "PC: it says there's no headset" grep -q 'No headset was found' "$T/told"
+  check "PC: uninstall" pc "$APP_DIR/uninstall.sh"
+  check "PC: nothing left" test ! -e "$ENTRY" -a ! -e "$APP_DIR" -a ! -e "$DATA_DIR"
+fi
+
 echo "$fails failed; scratch in $T"
 [ "$fails" = 0 ]

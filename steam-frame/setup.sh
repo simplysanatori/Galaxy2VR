@@ -1,5 +1,5 @@
 #!/bin/bash
-# Sets up Galaxy 2 VR on the Steam Frame from my download and your own disc image.
+# Sets up Galaxy 2 VR on the Steam Frame, or a Linux PC, from my download and your own disc image.
 #   ./setup.sh "Super Mario Galaxy 2.rvz"    the first time
 #   ./setup.sh                               to go on after a stop, or with a newer download
 #   ./setup.sh status                        what's done
@@ -59,16 +59,18 @@ check_kit() {
 check_system() {
   local t have want
   [ "$(id -u)" != 0 ] || fail "run this as your normal user, not with sudo."
-  [ "$(uname -m)" = "$(kit arch)" ] || fail "this download is for $(kit arch), and this computer is $(uname -m). Run it on the Steam Frame."
-  for t in tar xz curl awk sed find flock python3 sha256sum; do
-    command -v $t > /dev/null || fail "$t is missing. SteamOS has it, so is this a Steam Frame?"
+  [ "$(uname -m)" = "$(kit arch)" ] || fail "this download is for $(kit arch), and this computer is $(uname -m). The aarch64 download is for the Steam Frame, x86_64 for a Linux PC."
+  [ "$(uname -m)" != x86_64 ] || [ "$(grep -m 1 '^flags' /proc/cpuinfo | tr ' ' '\n' | grep -cxE 'avx2|bmi2|fma|movbe')" = 4 ] ||
+    fail "this PC's processor is too old. It needs AVX2 (Intel from 2013, AMD from 2017)."
+  for t in tar xz awk sed find flock python3 sha256sum; do
+    command -v $t > /dev/null || fail "$t is missing. $([ -n "$FRAME" ] && echo "SteamOS has it, so is this a Steam Frame?" || echo "Install it and run this again.")"
   done
   have=$(getconf GNU_LIBC_VERSION 2> /dev/null | awk '{ print $2 }'); want=$(kit glibc)
   [ "$(printf '%s\n%s\n' "$want" "$have" | sort -V | head -n 1)" = "$want" ] ||
-    fail "SteamOS is too old for this (its C library is ${have:-unknown}, I need $want). Update the Frame first."
+    fail "this system is too old (its C library is ${have:-unknown}, I need $want). Update $MACHINE first."
   gate setup || fail "quit the game and run this again."
   ! our_game > /dev/null || fail "the game is running. Quit it and run this again."
-  python3 -I "$HERE/app/steam-cef.py" ping 2> /dev/null || fail "Steam doesn't answer. Start Steam and run this again."
+  [ -z "$FRAME" ] || python3 -I "$HERE/app/steam-cef.py" ping 2> /dev/null || fail "Steam doesn't answer. Start Steam and run this again."
 }
 
 SB4=$KIT/bin/sb4
@@ -138,7 +140,7 @@ check_room() {
   [ "$have" -ge $((need + 300)) ] || fail "not enough room: this needs $((need + 300)) MB free, and there's $have MB." "Most of it is free again at the end. The game files stay (1.3 GB)."
   [ -z "$READY" ] || return 0
   memory=$(free_memory)
-  [ "$memory" -ge $MB_MIN ] || fail "not enough free memory: $memory MB, and I need $MB_MIN MB. Close other apps, or restart the Frame, and run this again."
+  [ "$memory" -ge $MB_MIN ] || fail "not enough free memory: $memory MB, and I need $MB_MIN MB. Close other apps, or restart $MACHINE, and run this again."
   most=$((memory / MB_JOB)); [ "$most" -ge 1 ] || most=1
   [ -n "$JOBS" ] || { JOBS=$(nproc); [ "$JOBS" -le "$most" ] || JOBS=$most; }
 }
@@ -150,6 +152,7 @@ get() { # <name> <sha256> <bytes> <address>: into FILE
   if [ -f "$FILE" ] && [ "$(sum "$FILE")" = "$want" ]; then return 0; fi
   FILE=$WORK/downloads/${url##*/}
   [ ! -f "$FILE" ] || return 0
+  command -v curl > /dev/null || fail "curl is missing, and I need it to fetch $name. Install it and run this again."
   mkdir -p "$WORK/downloads"
   say "    fetching $name, $((bytes / 1000000)) MB"
   curl -fsSL --proto '=https' --proto-redir '=https' --retry 5 -C - -o "$FILE.part" "$url" 2>> "$LOG" ||
@@ -191,7 +194,7 @@ extract() {
   watch_end "game files"
 }
 
-# ---- step 3: the compilers. SteamOS has none; nothing of the system is touched.
+# ---- step 3: the compilers. SteamOS has none, and a PC's own aren't used; nothing of the system is touched.
 tools() {
   local name want bytes url key
   key=$(sum "$KIT/downloads.txt")
@@ -217,7 +220,7 @@ tools() {
 try_tools() {
   local t
   for t in cc ar; do
-    printf '#!/bin/sh\nSB4_GLIBC=2.42 exec "%s" zig-wrap "%s" %s "$@"\n' "$WORK/sb4" "$TOOLS/zig/zig" $t > "$TOOLS/bin/$t"
+    printf '#!/bin/sh\nSB4_GLIBC=%s exec "%s" zig-wrap "%s" %s "$@"\n' "$(kit link)" "$WORK/sb4" "$TOOLS/zig/zig" $t > "$TOOLS/bin/$t"
     chmod 755 "$TOOLS/bin/$t"
   done
   cp "$SB4" "$WORK/sb4.new" && mv "$WORK/sb4.new" "$WORK/sb4"
@@ -263,7 +266,7 @@ build() {
   if [ $rc != 0 ]; then
     grep -v '^ *Running `' "$log" > "$log.short" || true   # without the compilers' long command lines
     cat "$log.short" >> "$LOG"
-    ! grep -q 'signal: 9' "$log" || fail "the Frame ran out of memory." "Close other apps and run this again with --jobs $((JOBS > 1 ? JOBS - 1 : 1)). It goes on from here."
+    ! grep -q 'signal: 9' "$log" || fail "$MACHINE ran out of memory." "Close other apps and run this again with --jobs $((JOBS > 1 ? JOBS - 1 : 1)). It goes on from here."
     [ "$(free_disk "$WORK")" -ge 50 ] || fail "the drive is full. Make some room and run this again, it goes on from here."
     fail "the build stopped: $(grep -m 1 '^error' "$log.short" || tail -n 1 "$log.short")" "The whole story is in $LOG. Running this again goes on from here."
   fi
@@ -286,7 +289,7 @@ install_game() {
   cp "$KIT/fingerprint" "$WORK/package/kit.fingerprint"
   "$WORK/package/install.sh" 2>&1 | tee -a "$LOG" || fail "the install didn't finish (see above). The game is built, so run this again and it goes on from here."
   [ -n "$KEEP" ] || rm -rf "${WORK:?}"
-  say "done. $APP_NAME is in your Steam library."
+  say "done. $APP_NAME is in your $([ -n "$FRAME" ] && echo "Steam library" || echo "app menu")."
   [ -n "$KEEP" ] || say "You can delete $HERE and the download."
 }
 
@@ -316,7 +319,7 @@ main() {
   done
   [ -z "$ISO" ] || [ ! -e "$ISO" ] || ISO=$(realpath "$ISO")
 
-  say "1/6 checking the download, the Frame and the disc"
+  say "1/6 checking the download, $MACHINE and the disc"
   check_system
   check_kit
   [ -z "$ISO" ] || check_disc

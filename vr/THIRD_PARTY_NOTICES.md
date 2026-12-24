@@ -62,8 +62,21 @@ Apache License 2.0 (see GalaxyFrame's `THIRD_PARTY_NOTICES.md` for full text).
 
 - `openxr_loader.dll`: Khronos' OpenXR loader 1.1.63, as in their release
   (https://github.com/KhronosGroup/OpenXR-SDK-Source/releases/tag/release-1.1.63),
-  under the Apache License 2.0. Its licence goes beside it as `openxr_loader-LICENSE.txt`.
+  under the Apache License 2.0. Its licence is in the download's `licenses` folder.
 - glslang (https://github.com/KhronosGroup/glslang), built into `gq_glsl.dll`, under its own
   licences (BSD 3-clause, Apache 2.0, and GPL 3 with the Bison exception for its parser).
 - The C and C++ runtime of GCC (GPL 3 with the runtime library exception) and
   mingw-w64's winpthreads (MIT and BSD), built into each file.
+- Three libraries the player's game is linked with: bzip2 (its own BSD-style licence), liblzma of
+  XZ Utils (0BSD), and mingw-w64's import library for `avrt.dll` (its runtime licence).
+
+The download also has Rust's compiler (MIT and Apache 2.0), with GCC's linker for Windows as Rust
+ships it, and nodtool (https://github.com/encounter/nod, MIT and Apache 2.0).
+
+## The Linux PC build
+
+`steam-frame/make-kit.sh --arch x86_64` adds these, none of them kept in this repo:
+
+- `libopenxr_loader.so.1`: Khronos' OpenXR loader 1.1.63, built from their source, Apache License 2.0.
+- `libSDL3.so.0`: SDL 3.4.22 (https://github.com/libsdl-org/SDL), built from its source, zlib licence.
+- glslang, built into `libgq_glsl.so`, and GCC's C++ runtime, as in the Windows build.

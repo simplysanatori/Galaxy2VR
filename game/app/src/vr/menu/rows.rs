@@ -33,6 +33,8 @@ pub struct Tab {
     pub rows: &'static [Row],
 }
 
+/// Refresh rate is the Frame's: a PC's headset keeps the rate its own software is set to.
+const PC_RATE: Option<&str> = if cfg!(target_arch = "aarch64") { None } else { Some("the headset's own software sets it") };
 const GIANT_ON: Option<(fn(&Get) -> bool, &str)> = Some((|get| get("giant_screen") != 0.0, "Used while the big screen is on."));
 const GIANT_OFF: Option<(fn(&Get) -> bool, &str)> = Some((|get| get("giant_screen") == 0.0, "Used while the big screen is off."));
 const STEREO_ON: Option<(fn(&Get) -> bool, &str)> = Some((|get| get("stereo_screen") != 0.0, "Used while Stereoscopic 3D is on."));
@@ -173,7 +175,7 @@ pub const TABS: [Tab; 6] = [
             row!("hd_textures", "HD textures", Switch, none, |_| "Uses the textures of the HD pack, or of your own texture pack.".into()),
             row!("in_between_frames", "In-between frames", Switch, none, |_| "Moves Mario on every refresh between two frames of the game.".into(), used: GIANT_OFF),
             row!("black_frames", "Black frame insertion", Switch, none, |_| "Shows black between frames to reduce double images, and may flicker.".into(), used: GIANT_OFF),
-            row!("refresh_rate", "Refresh rate", Stepper(90.0, 120.0, 30.0), hertz, |_| "The headset's refresh rate, used from the next start.".into()),
+            row!("refresh_rate", "Refresh rate", Stepper(90.0, 120.0, 30.0), hertz, |_| "The headset's refresh rate, used from the next start.".into(), waits: PC_RATE),
             row!("language", "Language", Choice(super::LANGUAGES), none, |_| "The language of the game's text, used from the next start.".into()),
         ],
     },

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Removes this app and nothing else: its Steam entry (found by the program it runs), the program,
+# Removes this app and nothing else: its Steam entry (on a PC its app menu entry) (found by the program it runs), the program,
 # its data folder (game files, saves, settings, logs), SteamVR's section for its app id and what
 # Steam keeps under that id. Steam must be running; without it nothing is removed.
 #   uninstall.sh [--keep-data]
@@ -10,9 +10,10 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 CEF() { python3 -I "$HERE/steam-cef.py" "$@"; }
 KEEP=
 case "${1:-}" in --keep-data) KEEP=1 ;; "") ;; *) echo "usage: $0 [--keep-data]" >&2; exit 2 ;; esac
-[ "$(uname -m)" = aarch64 ] || [ -n "$G2F_ANY_ARCH" ] || { echo "uninstall: this is for the Steam Frame (aarch64)" >&2; exit 1; }
 gate uninstall
 ! our_game > /dev/null || { echo "uninstall: the game is running; quit it first" >&2; exit 1; }
+IDS=
+if [ -z "$FRAME" ]; then rm -f "$MENU_ENTRY"; echo "removed the app menu entry"; else
 CEF ping || { echo "uninstall: Steam is not reachable; start Steam and run this again (nothing removed)" >&2; exit 1; }
 
 EXE=$APP_DIR/launch.sh
@@ -26,6 +27,7 @@ done
 if [ -n "$OLD" ] && ! printf '%s\n' "$IDS" | grep -qx "$OLD"; then
   GONE=$(CEF exists "$OLD")
   if [ "$GONE" = no ]; then IDS="$IDS $OLD"; else echo "appid $OLD now belongs to another entry; left alone"; fi
+fi
 fi
 
 STEAM=$HOME/.local/share/Steam

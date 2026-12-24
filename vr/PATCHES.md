@@ -39,6 +39,7 @@ Base GalaxyFrame commit: `13d7bb5b716846af7e1f093055b593a8c6934c1b` (see [MANIFE
 ## `vr/xr/xr_app.cpp`
 - `port_linux_main`: with a host game (`port_has_host_game`, set by `galaxy_vr_run`) the game folder is taken as given (FaceShip reads the disc's own files, not GalaxyFrame's converted ones), and `port_host_game_ending` is called before the process ends, so the save is finished. `port_xr_quit` ends the loop as SIGTERM does.
 
+- `requestRefreshRate`: on x86-64 the rate is left alone, a PC headset has it set in its own software. The Refresh rate row is hidden there too.
 - `updateInput`: the settings panel takes clicks from A and the trigger only, and it has the view stick while the laser is on it. While the panel shows, B is sent as +, which closes it and the pause menu.
 
 ## `vr/xr/vr_rig.cpp`, `vr/xr/vr_rig.h`
