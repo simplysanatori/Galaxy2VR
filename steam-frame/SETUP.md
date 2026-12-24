@@ -18,7 +18,7 @@ Open a terminal. On the Frame that's Konsole in desktop mode, or SSH. Then, with
 
 ```sh
 cd ~/Downloads
-tar xf galaxy2vr-setup-0.2.0-aarch64.tar.gz
+tar xf galaxy2vr-setup-0.1.0-aarch64.tar.gz
 Galaxy2VR-Setup/setup.sh "Super Mario Galaxy 2.rvz"
 ```
 

@@ -35,14 +35,14 @@ Everything is on [Releases](https://github.com/simplysanatori/Galaxy2VR/releases
 
 ### Steam Frame
 
-1. Download `galaxy2vr-setup-0.2.0-aarch64.tar.gz` and its `.sha256` into `~/Downloads`.
+1. Download `galaxy2vr-setup-0.1.0-aarch64.tar.gz` and its `.sha256` into `~/Downloads`.
 2. Copy your disc image to `~/Downloads` too.
 3. With Steam running, no game open and the Frame plugged in, open a terminal (SSH, or Konsole in desktop mode):
 
    ```sh
    cd ~/Downloads
-   sha256sum -c galaxy2vr-setup-0.2.0-aarch64.tar.gz.sha256
-   tar xf galaxy2vr-setup-0.2.0-aarch64.tar.gz
+   sha256sum -c galaxy2vr-setup-0.1.0-aarch64.tar.gz.sha256
+   tar xf galaxy2vr-setup-0.1.0-aarch64.tar.gz
    Galaxy2VR-Setup/setup.sh "Super Mario Galaxy 2.rvz"
    ```
 
@@ -52,17 +52,17 @@ Everything is on [Releases](https://github.com/simplysanatori/Galaxy2VR/releases
 
 ### Windows
 
-1. Download `galaxy2vr-setup-0.2.0-windows-x64.zip`, right-click it and pick **Extract All**.
+1. Download `galaxy2vr-setup-0.1.0-windows-x64.zip`, right-click it and pick **Extract All**.
 2. Open the `Galaxy2VR-Setup` folder, double-click `Setup.exe` and choose your disc image. If Windows doesn't know the app, pick **More info**, then **Run anyway**.
 3. Start SteamVR or your headset's app, then **Galaxy 2 VR** from the desktop or the Start menu.
 
 ### Linux PC
 
-1. Download `galaxy2vr-setup-0.2.0-linux-x86_64.tar.gz` into the folder with your disc image.
+1. Download `galaxy2vr-setup-0.1.0-linux-x86_64.tar.gz` into the folder with your disc image.
 2. Open a terminal there:
 
    ```sh
-   tar xf galaxy2vr-setup-0.2.0-linux-x86_64.tar.gz
+   tar xf galaxy2vr-setup-0.1.0-linux-x86_64.tar.gz
    Galaxy2VR-Setup/setup.sh "Super Mario Galaxy 2.rvz"
    ```
 
