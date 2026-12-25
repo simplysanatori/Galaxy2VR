@@ -77,6 +77,9 @@ Base GalaxyFrame commit: `13d7bb5b716846af7e1f093055b593a8c6934c1b` (see [MANIFE
 
 - `createInstance`: the application is called Galaxy 2 VR.
 
+## The beam on the big screen (`vr/xr/vr_game.cpp`)
+- `laserShown`, `drawLaser`: on the big screen the game's menus have the beam, as in the diorama. In play there is only the game's cursor, as in GalaxyFrame, and with the screen in 3D too.
+
 ## Even steps for the in-between frames (`vr/xr/frame_clock.h` new, `vr/xr/vr_game.cpp`)
 - Mario's in-between place is counted from when his game frame was due (`FrameClock`), not from the refresh that first showed it, with the average time between frames and not the last one. On recorded arrivals the steps within a tenth of even went from none to all at 90 Hz and from half to all at 120.
 - The log line of the in-between frames says how many steps were even.

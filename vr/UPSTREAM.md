@@ -30,6 +30,7 @@ Small edits to FaceShip's files on branch `steam-frame`. Each edit is marked `//
 | `crates/look/src/ui/theme.rs` | `paint_logo_plain`: the logo without its light, for the VR panel. |
 | `game/app/src/main.rs` | `--point off@f<frame>` lets go of a scripted pointer (guided headset steps: `steam-frame/hs`). |
 | `tools/sb4/src/toolchain.rs` | `SB4_GLIBC`: the C library `zig-wrap` links for (`steam-frame/setup.sh`). With FaceShip's 2.17 our `vr/cores.rs` doesn't link. |
+| `crates/input/src/lib.rs`, `crates/input/src/sdl.rs` | `headset_plays`: the gamepad Steam makes of the Frame's own controllers is left out while the headset plays. `scripted`: `vr.rs` asks it, so that a script's pointer stays before the controllers'. |
 | `README.md`, `.github/` | FaceShip's README is `README.upstream.md` here, and its workflows and issue forms are out. `CONTRIBUTING.md` and `android/README.md` link to the new name. |
 
 ## Merges

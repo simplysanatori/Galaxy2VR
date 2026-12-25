@@ -912,7 +912,7 @@ const HAPTICS_REFUSED: u8 = 5;
 impl Open {
     /// It is not read here: something else reads it.
     fn left_out(&self) -> bool {
-        self.xinputs || self.remote && crate::wiimote::reading()
+        self.xinputs || self.remote && crate::wiimote::reading() || crate::headsets_own(&self.name) // VR:
     }
 
     /// Sends a report to its haptics, if it has them; false if the controller refused it.
@@ -1091,6 +1091,10 @@ impl Reader {
                 let senses: Vec<&str> = senses.iter().filter(|(has, _)| *has).map(|(_, what)| *what).chain(pads).chain(haptic).collect();
                 let with = if senses.is_empty() { String::new() } else { format!(", with {}", senses.join(", ")) };
                 let _ = writeln!(std::io::stderr(), "[input] gamepad connected through SDL: {name} ({kind:?}{with})");
+                // VR:
+                if crate::headsets_own(&name) {
+                    let _ = writeln!(std::io::stderr(), "[input] {name}: left out, the headset reads them");
+                }
             }
             self.open.push(Open {
                 id,

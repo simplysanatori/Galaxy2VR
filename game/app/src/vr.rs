@@ -242,6 +242,7 @@ pub fn run(home: &Path, game: &Path, start: impl FnOnce()) -> Result<(), String>
         (library.set_pause)(Some(pause::away));
     }
     let _ = PLAYING.set(());
+    sb4_input::headset_plays();
     cores::leave_the_games();
     match go(library, &text(home)?, &text(game)?, start) {
         0 => Ok(()),
@@ -250,14 +251,15 @@ pub fn run(home: &Path, game: &Path, start: impl FnOnce()) -> Result<(), String>
 }
 
 /// The first player's remote with the headset's controllers added. A scripted pointer or stick
-/// goes before the controllers'.
+/// goes before the controllers', and their pointer before a gamepad's or the mouse's: a gamepad
+/// lying there points at the middle of the picture all the while.
 pub fn merge(mut remote: Remote) -> Remote {
     let (Some(library), Some(())) = (LIBRARY.get(), PLAYING.get()) else { return remote };
     let mut pad = Pad::default();
     unsafe { (library.get_pad)(0, &mut pad) };
     trace(&pad);
     feel::hold(&pad, remote.stick);
-    add(&mut remote, &pad);
+    add(&mut remote, &pad, sb4_input::scripted());
     tour::press(&mut remote);
     remote.buttons = feel::buttons(remote.buttons);
     remote
@@ -297,7 +299,7 @@ fn buttons(pad: u32) -> u32 {
     SAME.iter().filter(|(theirs, _)| pad & theirs != 0).fold(0, |all, (_, ours)| all | ours)
 }
 
-fn add(remote: &mut Remote, pad: &Pad) {
+fn add(remote: &mut Remote, pad: &Pad, scripted: bool) {
     if pad.connected == 0 {
         return;
     }
@@ -306,7 +308,7 @@ fn add(remote: &mut Remote, pad: &Pad) {
     if remote.stick == [0.0; 2] {
         remote.stick = pad.stick;
     }
-    if remote.pointer.is_none() && pad.pointer_valid != 0 {
+    if pad.pointer_valid != 0 && !(scripted && remote.pointer.is_some()) {
         remote.pointer = Some(pad.pointer);
     }
 }
@@ -355,7 +357,7 @@ mod tests {
     fn every_button_of_the_controllers_reaches_the_game_as_itself() {
         for bit in [bits::A, bits::B, bits::ONE, bits::TWO, bits::PLUS, bits::MINUS, bits::UP, bits::DOWN, bits::LEFT, bits::RIGHT, bits::Z, bits::C] {
             let mut remote = Remote::default();
-            add(&mut remote, &Pad { buttons: bit, ..PAD });
+            add(&mut remote, &Pad { buttons: bit, ..PAD }, false);
             // What the game's controller read is given.
             let read = Synth::new().read(&remote, 0.0, 1, &mut Repeat::default());
             assert_eq!(read[0].hold, bit, "{bit:#x}");
@@ -366,13 +368,25 @@ mod tests {
     fn controllers_add_to_scripted_input_and_do_not_replace_it() {
         let pad = Pad { buttons: bits::A, ..PAD };
         let mut idle = Remote::default();
-        add(&mut idle, &pad);
+        add(&mut idle, &pad, true);
         assert_eq!((idle.buttons, idle.stick, idle.shake, idle.pointer), (button::A, [0.5, -0.5], true, Some([0.25, 0.75])));
         let mut scripted = Remote { buttons: button::B, stick: [1.0, 0.0], pointer: Some([0.0, 0.0]), ..Remote::default() };
-        add(&mut scripted, &pad);
+        add(&mut scripted, &pad, true);
         assert_eq!((scripted.buttons, scripted.stick, scripted.pointer), (button::A | button::B, [1.0, 0.0], Some([0.0, 0.0])));
         let mut away = Remote::default();
-        add(&mut away, &Pad { connected: 0, ..pad });
+        add(&mut away, &Pad { connected: 0, ..pad }, false);
         assert_eq!((away.buttons, away.shake, away.pointer), (0, false, None));
+    }
+
+    #[test]
+    fn a_gamepad_lying_there_does_not_hold_the_controllers_pointer() {
+        let resting = Remote { pointer: Some([0.0, 0.0]), ..Remote::default() };
+        let mut remote = resting;
+        add(&mut remote, &PAD, false);
+        assert_eq!(remote.pointer, Some([0.25, 0.75]));
+        // Aimed past the screen, the gamepad can still point.
+        let mut past = resting;
+        add(&mut past, &Pad { pointer_valid: 0, ..PAD }, false);
+        assert_eq!(past.pointer, Some([0.0, 0.0]));
     }
 }

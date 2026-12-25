@@ -385,9 +385,9 @@ vr::FrameInfo sOverlayFrame{};
 
 bool laserShown() {
     if (!sAimValid || laserBrightness() <= 0.0f) return false;
-    // On the giant screen the game's own cursor shows where the controller
-    // points (see drawLaser).
-    return !(sGiantScreen && !sVrMode && !sAimOnPanel && !vr::setupActive());
+    // In play on the giant screen the game's own cursor shows where the
+    // controller points (see drawLaser).
+    return !(sGiantScreen && (!sMenuPointer || sStereoShown) && !sVrMode && !sAimOnPanel && !vr::setupActive());
 }
 
 // A layer's orientation from its axes (the image faces +Z).
@@ -405,12 +405,13 @@ xm::Quat basisQuat(xm::Vec3 x, xm::Vec3 y, xm::Vec3 z) {
 // Beam from the right controller to where it points, plus a reticle there.
 void drawLaser(const vr::EyeInfo& eye, const xm::Mat4& viewProj) {
     if (!sAimValid || laserBrightness() <= 0.0f) return;
-    // On the giant screen the game's own cursor shows where the controller
-    // points, as on a TV: no beam from the controller to it.  The VR layer's
-    // own panels have no cursor, so the beam stays for those.  Nor on any
+    // In play on the giant screen the game's own cursor shows where the
+    // controller points, as on a TV: no beam from the controller to it.  The
+    // game's menus have the beam, as in the diorama, and so have the VR
+    // layer's own panels, which have no cursor.  Nor on any
     // screen in 3D, where the cursor lies in the scene's depth and a beam
     // would end on the screen's plane.
-    if ((sGiantScreen || sStereoShown) && !sVrMode && !sAimOnPanel && !vr::setupActive()) return;
+    if (((sGiantScreen && !sMenuPointer) || sStereoShown) && !sVrMode && !sAimOnPanel && !vr::setupActive()) return;
     xm::Vec3 p0 = sAimOrigin, p1 = sAimOrigin + sAimDir * sAimLength;
     xm::Vec3 toEye = xm::normalize(eye.position - (p0 + p1) * 0.5f);
     xm::Vec3 across = xm::normalize(xm::cross(sAimDir, toEye));

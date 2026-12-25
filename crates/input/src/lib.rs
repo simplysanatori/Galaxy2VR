@@ -1688,6 +1688,26 @@ pub fn scripted_only() {
     with_host(|h| h.scripted_only = true);
 }
 
+/// VR: a script plays (see [`scripted_only`]).
+pub fn scripted() -> bool {
+    with_host(|h| h.scripted_only)
+}
+
+/// VR: the game is played in the headset with its own controllers, read through OpenXR.
+static HEADSET_PLAYS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// VR: from now on the headset's controllers are not read as a gamepad too (see [`headsets_own`]).
+pub fn headset_plays() {
+    HEADSET_PLAYS.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// VR: `name` is the gamepad Steam makes of the headset's own controllers for a game it starts.
+/// Read as well, every press would count twice, and its pointer, resting in the middle of the
+/// picture, would be the player's.
+fn headsets_own(name: &str) -> bool {
+    HEADSET_PLAYS.load(std::sync::atomic::Ordering::Relaxed) && name.starts_with("Steam Frame Controllers")
+}
+
 /// Points the remote at `position` (picture coordinates, as for [`cursor`]) in a scripted run,
 /// or away from the screen with `None`.
 pub fn point(position: Option<[f32; 2]>) {
